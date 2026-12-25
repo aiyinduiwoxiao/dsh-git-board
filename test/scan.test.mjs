@@ -295,7 +295,7 @@ test('scanRepositories discovers nested, node_modules, worktree, empty, detached
     const next = result.repositories[index + 1]
     assert.ok(
       statusRank(current) <= statusRank(next),
-      'changed work trees sort first, then committed but unpushed, pushed, and unreadable repositories',
+      'changed work trees sort first, then not-confirmed-pushed, pushed, and unreadable repositories',
     )
     if (statusRank(current) === statusRank(next)) {
       const currentTime = current.lastModifiedAt === null ? 0 : Date.parse(current.lastModifiedAt)

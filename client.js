@@ -143,7 +143,11 @@
         'summary.dirty': '有改动（含未跟踪）的仓库 {count} 个',
         'summary.tracking': '有领先或落后 {count} 个',
         'summary.errors': '读取失败 {count} 个',
-        'sortNote': '默认按状态排序：有改动（含未跟踪）的仓库在前，其后是已提交但未推送的仓库，再后是已推送的仓库，仓库或工作区状态无法读取的排在最后；同组按最后改动时间从新到旧。',
+        'sortNote': '默认按状态排序：有改动（含未跟踪）的仓库在前，其后是尚未确认已推送的仓库（含未设置上游、无法比较或尚无提交），再后是已推送的仓库，仓库或工作区状态无法读取的排在最后；同组按最后改动时间从新到旧。',
+        'group.changed': '有改动（含未跟踪）',
+        'group.unpushed': '尚未确认已推送（含未设置上游、无法比较或尚无提交）',
+        'group.pushed': '已推送',
+        'group.error': '读取失败',
         'empty.title': '没有找到 Git 仓库',
         'empty.body': '在 {root} 下没有找到带 .git 的目录。添加仓库后点击「刷新」。',
         'empty.filteredTitle': '该工作区下没有 Git 仓库',
@@ -211,7 +215,11 @@
         'summary.dirty': '{count} repositories with changes (including untracked)',
         'summary.tracking': '{count} ahead or behind',
         'summary.errors': '{count} unreadable',
-        'sortNote': 'Sorted by state: repositories with changes (including untracked) first, then committed but unpushed repositories, then pushed repositories, and repositories whose repository or working-tree state could not be read last; within each group, newest last modification first.',
+        'sortNote': 'Sorted by state: repositories with changes (including untracked) first, then repositories not confirmed as pushed (including no upstream, an unusable comparison, or no commits yet), then pushed repositories, and repositories whose repository or working-tree state could not be read last; within each group, newest last modification first.',
+        'group.changed': 'Changes (including untracked)',
+        'group.unpushed': 'Not confirmed as pushed (including no upstream, an unusable comparison, or no commits yet)',
+        'group.pushed': 'Pushed',
+        'group.error': 'Unreadable',
         'empty.title': 'No Git repositories found',
         'empty.body': 'No directories with .git were found under {root}. Add a repository, then select Refresh.',
         'empty.filteredTitle': 'No Git repositories in this workspace',
@@ -611,10 +619,10 @@
 
       /**
        * Default repository order: changed work trees first, then clean
-       * repositories not confirmed pushed (including those without an
-       * upstream), then clean repositories whose commits are pushed, and
-       * unreadable repositories last. Equal ranks use the newest
-       * last-modification time first, then path.
+       * repositories not confirmed pushed (including those with no upstream,
+       * an unusable comparison, or no commits yet), then clean repositories
+       * whose commits are pushed, and unreadable repositories last. Equal
+       * ranks use the newest last-modification time first, then path.
        * @param {object} repo - repository row.
        * @returns {number} sort rank.
        */
@@ -624,6 +632,18 @@
         if (repo.upstream && typeof repo.upstream === 'string'
           && typeof repo.ahead === 'number' && repo.ahead === 0) return 2
         return 1
+      }
+
+      /**
+       * Locale key suffix for one readable status group.
+       * @param {number} rank - sort rank.
+       * @returns {string} locale key suffix.
+       */
+      function repositoryStatusGroupKey(rank) {
+        if (rank === 0) return 'changed'
+        if (rank === 1) return 'unpushed'
+        if (rank === 2) return 'pushed'
+        return 'error'
       }
 
       /**
@@ -854,12 +874,20 @@
                     })
                     : t('empty.body', { root: data.root || DEFAULT_ROOT })))
               : h('div', { className: 'lgb-cards' }, repositories.reduce(function (rows, repo, index) {
-                if (index > 0
-                  && repositoryStatusRank(repositories[index - 1]) !== repositoryStatusRank(repo)) {
+                var rank = repositoryStatusRank(repo)
+                var previousRank = index > 0 ? repositoryStatusRank(repositories[index - 1]) : null
+                if (index > 0 && previousRank !== rank) {
                   rows.push(h('hr', {
                     key: 'lgb-status-separator:' + repo.path,
                     className: 'lgb-status-separator',
+                    'aria-hidden': 'true',
                   }))
+                }
+                if (index === 0 || previousRank !== rank) {
+                  rows.push(h('h2', {
+                    key: 'lgb-status-group:' + repo.path,
+                    className: 'lgb-sr-only',
+                  }, t('group.' + repositoryStatusGroupKey(rank))))
                 }
                 rows.push(h(RepositoryCard, {
                   key: repo.path,
@@ -1221,6 +1249,18 @@
           border: 1px solid var(--dsw-alias-border-l1);
           border-radius: var(--dsw-radius-lg, 16px);
           background: var(--dsw-alias-bg-layer-1);
+        }
+        .lgb-sr-only {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          padding: 0;
+          margin: -1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+          clip-path: inset(50%);
+          white-space: nowrap;
+          border: 0;
         }
         .lgb-status-separator {
           margin: 2px 0 14px;

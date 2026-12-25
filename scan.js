@@ -402,9 +402,9 @@ async function mapLimit(items, limit, worker, signal) {
 
 /**
  * Default repository order: changed work trees first, then clean repositories
- * that are not confirmed pushed (including those without an upstream), then
- * clean repositories whose commits are pushed, and unreadable repositories
- * last.
+ * that are not confirmed pushed (including those with no upstream, an
+ * unusable comparison, or no commits yet), then clean repositories whose
+ * commits are pushed, and unreadable repositories last.
  * @param {object} repository - dashboard row.
  * @returns {number} sort rank.
  */
