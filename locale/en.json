@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git board",
+      "description": "Open Git board from the left sidebar to recursively scan /home/aaa/coding for Git repositories. Each repository is collapsed by default to one folder-name line and expands when selected; the page sorts by state: repositories with changes (including untracked) first, then committed but unpushed repositories, then pushed repositories. An expanded repository shows its current branch, changes (including untracked) and changed-file list, ahead/behind commit counts for its configured upstream, recent commits, and last-modification time; the page also shows the current time and last check time, with a manual refresh. The board is read-only: it does not fetch, pull, push, or run commands that write to repositories, and it does not follow symlinks; ahead/behind counts use local remote-tracking refs. It can also be opened from a workspace header in Session board, filtered to that workspace with matching repositories expanded."
+  }
+}

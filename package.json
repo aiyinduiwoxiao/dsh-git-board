@@ -1,0 +1,59 @@
+{
+  "name": "@dsh-local/view-c2a24130-5b33-4b7a-b593-a69ffa893d44",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only Git board in the left sidebar, with live repository status, sorting, and workspace filtering.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aiyinduiwoxiao/dsh-git-board.git"
+  },
+  "homepage": "https://github.com/aiyinduiwoxiao/dsh-git-board",
+  "bugs": {
+    "url": "https://github.com/aiyinduiwoxiao/dsh-git-board/issues"
+  },
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./scan": "./scan.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "scan.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "assets",
+    "README.md",
+    "AGENTS.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node --check index.js && node --check scan.js && node --check client.js",
+    "test": "node --test test/scan.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}
