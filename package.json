@@ -13,6 +13,7 @@
     "url": "https://github.com/aiyinduiwoxiao/dsh-git-board/issues"
   },
   "license": "AGPL-3.0-or-later",
+  "author": "刘俊彦（字镇朴）",
   "engines": {
     "dsh": "^0.3.0-rc.4"
   },
@@ -47,6 +48,8 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-connection",
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-conversation",

@@ -25,6 +25,7 @@
   var DEFAULT_ROOT = '/home/aaa/coding'
   var STYLE_ATTRIBUTE = 'data-local-git-board-style'
   var FILTER_EVENT = 'dsh-local-git-board:filter'
+  var ROOT_CHANGE_EVENT = 'dsh-local-git-board:root-changed'
 
   /**
    * Turn a thrown RPC or session failure into the text shown beside the action.
@@ -43,6 +44,21 @@
     if (message) return message
     if (code) return code
     return String(error)
+  }
+
+  /**
+   * Turn one failed Remote result into an Error that also carries its code.
+   * @param {unknown} result - Remote result envelope.
+   * @param {string} fallback - fallback message.
+   * @returns {Error} error carrying the Remote code and failure.
+   */
+  function remoteFailure(result, fallback) {
+    var failure = result && result.error
+    var message = failure && failure.message ? String(failure.message) : fallback
+    var error = new Error(message)
+    if (failure && failure.code) error.code = String(failure.code)
+    error.rpcError = failure
+    return error
   }
 
   /**
@@ -154,6 +170,26 @@
         'empty.filteredBody': '当前只查看 {workspace}。点击「显示全部」查看 {root} 下的全部仓库。',
         'filter.current': '筛选：{workspace}',
         'filter.clear': '显示全部',
+        'settings.open': '目录设置',
+        'settings.title': '扫描目录',
+        'settings.close': '关闭',
+        'settings.description': 'Git看板会递归扫描这个目录下的 Git 仓库；会话看板的工作区 Git 链接也使用同一个目录。',
+        'settings.rootLabel': '目录',
+        'settings.placeholder': '绝对路径，例如 /home/aaa/coding',
+        'settings.choose': '选择目录…',
+        'settings.choosing': '正在打开目录选择器…',
+        'settings.defaultHint': '默认：{root}',
+        'settings.reset': '恢复默认',
+        'settings.cancel': '取消',
+        'settings.save': '保存',
+        'settings.saving': '正在保存…',
+        'settings.required': '请输入目录的绝对路径。',
+        'settings.loading': '正在读取目录设置…',
+        'settings.loadError': '读取目录设置失败：{message}',
+        'settings.retry': '重试',
+        'settings.saveError': '保存目录设置失败：{message}',
+        'settings.pickError': '打开目录选择器失败：{message}',
+        'settings.pickerUnavailable': '当前环境不能打开系统目录选择器，请直接输入目录的绝对路径。',
         'repo.dirty': '{count} 个文件有改动',
         'repo.clean': '工作区干净',
         'repo.errorBadge': '读取失败',
@@ -226,6 +262,26 @@
         'empty.filteredBody': 'Showing only {workspace}. Select Show all to view every repository under {root}.',
         'filter.current': 'Filter: {workspace}',
         'filter.clear': 'Show all',
+        'settings.open': 'Directory settings',
+        'settings.title': 'Scan directory',
+        'settings.close': 'Close',
+        'settings.description': 'Git board recursively scans this directory for Git repositories. The workspace Git links in Session board use the same directory.',
+        'settings.rootLabel': 'Directory',
+        'settings.placeholder': 'Absolute path, for example /home/aaa/coding',
+        'settings.choose': 'Choose directory…',
+        'settings.choosing': 'Opening the directory picker…',
+        'settings.defaultHint': 'Default: {root}',
+        'settings.reset': 'Reset to default',
+        'settings.cancel': 'Cancel',
+        'settings.save': 'Save',
+        'settings.saving': 'Saving…',
+        'settings.required': 'Enter an absolute directory path.',
+        'settings.loading': 'Reading the directory setting…',
+        'settings.loadError': 'Could not read the directory setting: {message}',
+        'settings.retry': 'Retry',
+        'settings.saveError': 'Could not save the directory setting: {message}',
+        'settings.pickError': 'Could not open the directory picker: {message}',
+        'settings.pickerUnavailable': 'The system directory picker is not available in this environment. Enter an absolute directory path instead.',
         'repo.dirty': '{count} files with changes',
         'repo.clean': 'Clean working tree',
         'repo.errorBadge': 'Unreadable',
@@ -677,6 +733,9 @@
         var t = props.t
         var scan = props.scan
         var goBack = props.goBack
+        var getSettings = props.getSettings
+        var setScanRoot = props.setScanRoot
+        var chooseDirectory = props.chooseDirectory
         var locale = t('time.locale')
         var stateValue = React.useState({ phase: 'loading', data: null, error: null })
         var state = stateValue[0]
@@ -691,6 +750,12 @@
         var controllerRef = React.useRef(null)
         var requestRef = React.useRef(0)
         var aliveRef = React.useRef(true)
+        var knownRootValue = React.useState(null)
+        var knownRoot = knownRootValue[0]
+        var setKnownRoot = knownRootValue[1]
+        var rootDialogValue = React.useState(false)
+        var rootDialogOpen = rootDialogValue[0]
+        var setRootDialogOpen = rootDialogValue[1]
 
         function runScan() {
           if (controllerRef.current) controllerRef.current.abort()
@@ -750,7 +815,46 @@
           }
         }, [])
 
+        React.useEffect(function () {
+          var alive = true
+          var controller = new AbortController()
+          Promise.resolve()
+            .then(function () { return getSettings(controller.signal) })
+            .then(function (value) {
+              if (!alive) return
+              if (value && typeof value.root === 'string' && value.root !== '') {
+                setKnownRoot(value.root)
+              }
+            }, function () { /* the scan root and the default remain available */ })
+          return function () {
+            alive = false
+            controller.abort()
+          }
+        }, [])
+
+        function openRootSettings() {
+          setRootDialogOpen(true)
+        }
+
+        function closeRootSettings() {
+          setRootDialogOpen(false)
+        }
+
+        function handleRootSaved(root) {
+          setRootDialogOpen(false)
+          if (typeof root === 'string' && root !== '') setKnownRoot(root)
+          try {
+            window.dispatchEvent(new window.CustomEvent(ROOT_CHANGE_EVENT, {
+              detail: { root: typeof root === 'string' ? root : '' },
+            }))
+          } catch (_error) { /* notification for other plugins is optional */ }
+          runScan()
+        }
+
         var data = state.data
+        var displayRoot = data && typeof data.root === 'string' && data.root !== ''
+          ? data.root
+          : (knownRoot || DEFAULT_ROOT)
         var allRepositories = data && Array.isArray(data.repositories)
           ? data.repositories.slice().sort(compareRepositories)
           : []
@@ -813,7 +917,7 @@
               }, t('retry')))
             : h('div', { className: 'lgb-loading', role: 'status' },
               h('span', { className: 'lgb-spinner', 'aria-hidden': 'true' }),
-              t('loading', { root: DEFAULT_ROOT }))
+              t('loading', { root: displayRoot }))
         } else {
           var summaryChips = [
             h('span', { className: 'lgb-chip', key: 'total' },
@@ -870,9 +974,9 @@
                   filteringWorkspace
                     ? t('empty.filteredBody', {
                       workspace: workspaceFilter.title || workspaceFilter.path,
-                      root: data.root || DEFAULT_ROOT,
+                      root: displayRoot,
                     })
-                    : t('empty.body', { root: data.root || DEFAULT_ROOT })))
+                    : t('empty.body', { root: displayRoot })))
               : h('div', { className: 'lgb-cards' }, repositories.reduce(function (rows, repo, index) {
                 var rank = repositoryStatusRank(repo)
                 var previousRank = index > 0 ? repositoryStatusRank(repositories[index - 1]) : null
@@ -917,7 +1021,7 @@
                         h('span', { className: 'lgb-dot', 'aria-hidden': 'true' }),
                         t('readonly'))),
                     h('p', { className: 'lgb-subtitle' },
-                      t('subtitle', { root: data ? data.root : DEFAULT_ROOT }))),
+                      t('subtitle', { root: displayRoot }))),
                   h('div', { className: 'lgb-toolbar' },
                     h('div', { className: 'lgb-clock-group' },
                       h('div', { className: 'lgb-clock' },
@@ -926,6 +1030,12 @@
                       h('div', { className: 'lgb-clock' },
                         h('span', { className: 'lgb-clock-label' }, t('lastCheck')),
                         h('span', { className: 'lgb-clock-value' }, lastCheckText))),
+                    h('button', {
+                      type: 'button',
+                      className: 'lgb-button',
+                      'aria-haspopup': 'dialog',
+                      onClick: openRootSettings,
+                    }, t('settings.open')),
                     h('button', {
                       type: 'button',
                       className: 'lgb-button',
@@ -938,7 +1048,299 @@
                       : h(RefreshIcon),
                     h('span', null, scanning ? t('refreshing') : t('refresh')))))),
               body,
-              h('footer', { className: 'lgb-footer' }, t('readonlyNote')))))
+              h('footer', { className: 'lgb-footer' }, t('readonlyNote')))),
+          rootDialogOpen
+            ? h(DirectorySettingsDialog, {
+              t: t,
+              getSettings: getSettings,
+              setScanRoot: setScanRoot,
+              chooseDirectory: chooseDirectory,
+              onClose: closeRootSettings,
+              onSaved: handleRootSaved,
+            })
+            : null)
+      }
+
+      /**
+       * Directory settings dialog for the scan root.
+       * @param {object} props - localized copy, Host calls, picker, and callbacks.
+       * @returns {object} React element.
+       */
+      function DirectorySettingsDialog(props) {
+        var t = props.t
+        var onClose = props.onClose
+        var onSaved = props.onSaved
+        var getSettings = props.getSettings
+        var setScanRoot = props.setScanRoot
+        var chooseDirectory = props.chooseDirectory
+        var settingsState = React.useState({ phase: 'loading', root: '', defaultRoot: DEFAULT_ROOT, error: null })
+        var settings = settingsState[0]
+        var setSettings = settingsState[1]
+        var reloadState = React.useState(0)
+        var reload = reloadState[0]
+        var setReload = reloadState[1]
+        var inputState = React.useState('')
+        var rootInput = inputState[0]
+        var setRootInput = inputState[1]
+        var savingState = React.useState(false)
+        var saving = savingState[0]
+        var setSaving = savingState[1]
+        var pickingState = React.useState(false)
+        var picking = pickingState[0]
+        var setPicking = pickingState[1]
+        var unavailableState = React.useState(false)
+        var pickerUnavailable = unavailableState[0]
+        var setPickerUnavailable = unavailableState[1]
+        var errorState = React.useState(null)
+        var error = errorState[0]
+        var setError = errorState[1]
+        var dialogRef = React.useRef(null)
+        var inputRef = React.useRef(null)
+        var previousFocusRef = React.useRef(null)
+        var operationRef = React.useRef(0)
+        var pickAbortRef = React.useRef(null)
+        var aliveRef = React.useRef(true)
+        var locked = saving || picking
+
+        React.useEffect(function () {
+          aliveRef.current = true
+          previousFocusRef.current = document.activeElement
+          return function () {
+            aliveRef.current = false
+            operationRef.current += 1
+            if (pickAbortRef.current) {
+              pickAbortRef.current.abort()
+              pickAbortRef.current = null
+            }
+            var previous = previousFocusRef.current
+            if (previous && typeof previous.focus === 'function') {
+              try { previous.focus() } catch (_error) { /* previous focus is gone */ }
+            }
+          }
+        }, [])
+
+        React.useEffect(function () {
+          var request = ++operationRef.current
+          var controller = new AbortController()
+          setError(null)
+          setSettings({ phase: 'loading', root: '', defaultRoot: DEFAULT_ROOT, error: null })
+          Promise.resolve()
+            .then(function () { return getSettings(controller.signal) })
+            .then(function (value) {
+              if (!aliveRef.current || request !== operationRef.current) return
+              var root = value && typeof value.root === 'string' ? value.root : ''
+              var defaultRoot = value && typeof value.defaultRoot === 'string' ? value.defaultRoot : DEFAULT_ROOT
+              setSettings({ phase: 'ready', root: root, defaultRoot: defaultRoot, error: null })
+              setRootInput(root)
+            }, function (failure) {
+              if (!aliveRef.current || request !== operationRef.current) return
+              if (failure && (failure.name === 'AbortError' || failure.name === 'TimeoutError')) return
+              setSettings({ phase: 'error', root: '', defaultRoot: DEFAULT_ROOT, error: errorMessage(failure) })
+            })
+          return function () {
+            controller.abort()
+          }
+        }, [reload])
+
+        React.useEffect(function () {
+          if (settings.phase !== 'ready') return
+          if (!inputRef.current || typeof inputRef.current.focus !== 'function') return
+          inputRef.current.focus()
+        }, [settings.phase, reload])
+
+        React.useEffect(function () {
+          function handleKeyDown(event) {
+            if (event.key !== 'Escape' || locked) return
+            event.preventDefault()
+            event.stopPropagation()
+            onClose()
+          }
+          document.addEventListener('keydown', handleKeyDown, true)
+          return function () { document.removeEventListener('keydown', handleKeyDown, true) }
+        }, [locked, onClose])
+
+        function choose() {
+          if (locked || pickerUnavailable) return
+          setError(null)
+          setPicking(true)
+          var controller = new AbortController()
+          pickAbortRef.current = controller
+          Promise.resolve()
+            .then(function () { return chooseDirectory(controller.signal) })
+            .then(function (picked) {
+              if (pickAbortRef.current === controller) pickAbortRef.current = null
+              if (!aliveRef.current) return
+              setPicking(false)
+              if (typeof picked === 'string' && picked !== '') {
+                setRootInput(picked)
+                if (inputRef.current && typeof inputRef.current.focus === 'function') inputRef.current.focus()
+              }
+            }, function (failure) {
+              if (pickAbortRef.current === controller) pickAbortRef.current = null
+              if (!aliveRef.current) return
+              setPicking(false)
+              if (failure && (failure.name === 'AbortError' || failure.name === 'TimeoutError')) return
+              if (failure && failure.unavailable) {
+                setPickerUnavailable(true)
+                setError(t('settings.pickerUnavailable'))
+              } else {
+                setError(t('settings.pickError', { message: errorMessage(failure) }))
+              }
+            })
+        }
+
+        function save() {
+          if (locked) return
+          var next = rootInput.trim()
+          if (next === '') {
+            setError(t('settings.required'))
+            return
+          }
+          setError(null)
+          setSaving(true)
+          Promise.resolve()
+            .then(function () { return setScanRoot(next) })
+            .then(function (value) {
+              if (!aliveRef.current) return
+              setSaving(false)
+              var saved = value && typeof value.root === 'string' && value.root !== '' ? value.root : next
+              onSaved(saved)
+            }, function (failure) {
+              if (!aliveRef.current) return
+              setSaving(false)
+              setError(t('settings.saveError', { message: errorMessage(failure) }))
+            })
+        }
+
+        function resetDefault() {
+          if (locked) return
+          setError(null)
+          setRootInput(settings.defaultRoot || DEFAULT_ROOT)
+        }
+
+        function handleDialogKeyDown(event) {
+          if (event.key !== 'Tab') return
+          var element = dialogRef.current
+          if (!element) return
+          var focusable = Array.prototype.slice.call(
+            element.querySelectorAll('button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'),
+          ).filter(function (candidate) { return candidate.offsetParent !== null || candidate === document.activeElement })
+          if (focusable.length === 0) {
+            event.preventDefault()
+            return
+          }
+          var first = focusable[0]
+          var last = focusable[focusable.length - 1]
+          if (!element.contains(document.activeElement)) {
+            event.preventDefault()
+            first.focus()
+          } else if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault()
+            last.focus()
+          } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault()
+            first.focus()
+          }
+        }
+
+        function handleOverlayMouseDown(event) {
+          if (locked) return
+          if (event.target === event.currentTarget) onClose()
+        }
+
+        var titleId = 'lgb-scan-root-title'
+        var inputId = 'lgb-scan-root-input'
+        var header = h('div', { className: 'lgb-modal-head' },
+          h('h2', { id: titleId, className: 'lgb-modal-title' }, t('settings.title')),
+          h('button', {
+            type: 'button',
+            className: 'lgb-modal-close',
+            disabled: locked,
+            onClick: onClose,
+            'aria-label': t('settings.close'),
+          }, '×'))
+        var body
+        if (settings.phase === 'loading') {
+          body = h('div', { className: 'lgb-modal-body' },
+            h('div', { className: 'lgb-modal-status', role: 'status' },
+              h('span', { className: 'lgb-spinner', 'aria-hidden': 'true' }),
+              t('settings.loading')))
+        } else if (settings.phase === 'error') {
+          body = h('div', { className: 'lgb-modal-body' },
+            h('p', { className: 'lgb-modal-error', role: 'alert' },
+              t('settings.loadError', { message: settings.error || '' })),
+            h('div', { className: 'lgb-modal-actions' },
+              h('button', {
+                type: 'button',
+                className: 'lgb-button lgb-button-ghost',
+                onClick: function () { setReload(function (value) { return value + 1 }) },
+              }, t('settings.retry'))))
+        } else {
+          body = h(React.Fragment, null,
+            h('div', { className: 'lgb-modal-body' },
+              h('p', { className: 'lgb-modal-description' }, t('settings.description')),
+              h('div', { className: 'lgb-modal-field' },
+                h('label', { className: 'lgb-modal-label', htmlFor: inputId }, t('settings.rootLabel')),
+                h('div', { className: 'lgb-modal-row' },
+                  h('input', {
+                    id: inputId,
+                    ref: inputRef,
+                    className: 'lgb-modal-input',
+                    type: 'text',
+                    value: rootInput,
+                    disabled: locked,
+                    spellCheck: false,
+                    autoComplete: 'off',
+                    placeholder: t('settings.placeholder'),
+                    onChange: function (event) { setRootInput(event.target.value) },
+                  }),
+                  pickerUnavailable
+                    ? null
+                    : h('button', {
+                      type: 'button',
+                      className: 'lgb-button',
+                      disabled: locked,
+                      onClick: choose,
+                    }, picking ? t('settings.choosing') : t('settings.choose')))),
+              h('p', { className: 'lgb-modal-hint' },
+                t('settings.defaultHint', { root: settings.defaultRoot || DEFAULT_ROOT })),
+              error
+                ? h('p', { className: 'lgb-modal-error', role: 'alert' }, error)
+                : null),
+            h('div', { className: 'lgb-modal-foot' },
+              h('button', {
+                type: 'button',
+                className: 'lgb-button lgb-button-ghost',
+                disabled: locked,
+                onClick: resetDefault,
+              }, t('settings.reset')),
+              h('div', { className: 'lgb-modal-actions' },
+                h('button', {
+                  type: 'button',
+                  className: 'lgb-button',
+                  disabled: locked,
+                  onClick: onClose,
+                }, t('settings.cancel')),
+                h('button', {
+                  type: 'button',
+                  className: 'lgb-button lgb-button-primary',
+                  disabled: locked || rootInput.trim() === '',
+                  onClick: save,
+                }, saving ? t('settings.saving') : t('settings.save')))))
+        }
+
+        return h('div', {
+          className: 'lgb-modal-root',
+          onMouseDown: handleOverlayMouseDown,
+        }, h('div', {
+          className: 'lgb-modal',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-labelledby': titleId,
+          tabIndex: -1,
+          ref: dialogRef,
+          onKeyDown: handleDialogKeyDown,
+        }, header, body))
       }
 
       var CSS = `
@@ -1094,9 +1496,165 @@
         .lgb-button-ghost:hover:not(:disabled) {
           color: var(--dsw-alias-label-primary);
         }
+        .lgb-modal-root {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          box-sizing: border-box;
+          padding: max(24px, var(--dsh-frame-overlay-top, 24px)) 24px;
+          background: var(--dsw-alias-bg-mask-1);
+          backdrop-filter: var(--dsw-mask-blur);
+        }
+        .lgb-modal {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+          box-sizing: border-box;
+          width: min(460px, 100%);
+          max-height: 100%;
+          overflow-y: auto;
+          padding: 0 0 20px;
+          border-radius: var(--dsw-radius-panel, var(--dsw-radius-lg, 16px));
+          background: var(--dsw-alias-bg-layer-2);
+          color: var(--dsw-alias-label-primary);
+          box-shadow: var(--dsw-elevation-prominent);
+        }
+        .lgb-modal-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex: none;
+          padding: 18px 16px 0 24px;
+        }
+        .lgb-modal-title {
+          margin: 0;
+          font-size: 16px;
+          line-height: 24px;
+          font-weight: 500;
+        }
+        .lgb-modal-close {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex: none;
+          width: 28px;
+          height: 28px;
+          padding: 0;
+          border: 0;
+          border-radius: var(--dsw-radius-sm, 8px);
+          background: transparent;
+          color: var(--dsw-alias-label-secondary);
+          font: inherit;
+          font-size: 18px;
+          line-height: 1;
+          cursor: pointer;
+        }
+        .lgb-modal-close:hover:not(:disabled) {
+          background: var(--dsw-alias-interactive-bg-hover);
+        }
+        .lgb-modal-close:disabled {
+          opacity: 0.55;
+          cursor: default;
+        }
+        .lgb-modal-body {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          min-width: 0;
+          padding: 0 24px;
+        }
+        .lgb-modal-description {
+          margin: 0;
+          color: var(--dsw-alias-label-secondary);
+          font-size: var(--dsh-content-font-size-secondary, 13px);
+          line-height: 1.6;
+        }
+        .lgb-modal-field {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          min-width: 0;
+        }
+        .lgb-modal-label {
+          color: var(--dsw-alias-label-secondary);
+          font-size: var(--dsh-content-font-size-secondary, 13px);
+        }
+        .lgb-modal-row {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px;
+          min-width: 0;
+        }
+        .lgb-modal-input {
+          flex: 1 1 220px;
+          box-sizing: border-box;
+          min-width: 0;
+          height: 32px;
+          padding: 0 10px;
+          border: 0.5px solid var(--dsw-alias-border-l2);
+          border-radius: var(--dsw-radius-md, 12px);
+          background: var(--dsw-alias-bg-layer-1);
+          color: var(--dsw-alias-label-primary);
+          font: inherit;
+          font-size: var(--dsh-content-font-size-secondary, 13px);
+          line-height: 20px;
+        }
+        .lgb-modal-input::placeholder {
+          color: var(--dsw-alias-label-tertiary);
+        }
+        .lgb-modal-input:disabled {
+          opacity: 0.55;
+        }
+        .lgb-modal-input:focus-visible {
+          outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
+          outline-offset: 2px;
+        }
+        .lgb-modal-hint {
+          margin: 0;
+          color: var(--dsw-alias-label-tertiary);
+          font-size: var(--dsh-content-font-size-secondary, 13px);
+          overflow-wrap: anywhere;
+        }
+        .lgb-modal-error {
+          margin: 0;
+          padding: 8px 10px;
+          border-radius: var(--dsw-radius-md, 12px);
+          background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);
+          color: var(--dsw-alias-state-error-primary);
+          font-size: var(--dsh-content-font-size-secondary, 13px);
+          line-height: 1.6;
+          overflow-wrap: anywhere;
+        }
+        .lgb-modal-status {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          color: var(--dsw-alias-label-secondary);
+          font-size: var(--dsh-content-font-size-secondary, 13px);
+        }
+        .lgb-modal-foot {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px;
+          padding: 4px 24px 0;
+        }
+        .lgb-modal-actions {
+          display: flex;
+          gap: 8px;
+          margin-left: auto;
+        }
         .lgb-back:focus-visible,
         .lgb-button:focus-visible,
-        .lgb-files:focus-visible {
+        .lgb-files:focus-visible,
+        .lgb-modal-close:focus-visible {
           outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-brand-primary));
           outline-offset: 2px;
         }
@@ -1531,6 +2089,17 @@
           .lgb-toolbar {
             justify-content: flex-start;
           }
+          .lgb-modal-root {
+            padding: 16px;
+          }
+          .lgb-modal-head {
+            padding-right: 12px;
+            padding-left: 20px;
+          }
+          .lgb-modal-body,
+          .lgb-modal-foot {
+            padding-inline: 20px;
+          }
         }
         @media (prefers-reduced-motion: reduce) {
           .lgb-spinner {
@@ -1543,7 +2112,7 @@
       `
 
       return {
-        inject: ['slots', 'locale', 'layout', 'connection'],
+        inject: ['slots', 'locale', 'layout', 'connection', 'remote', 'remote.directoryPicker'],
         apply: function (ctx) {
           ctx.effect(function () {
             return ctx.locale.register(NS, { zh: zh, en: en })
@@ -1552,6 +2121,7 @@
           var t = ctx.locale.bind(NS)
           var layout = ctx.layout
           var connection = ctx.connection
+          var directoryPicker = ctx.remote ? ctx.remote.directoryPicker : undefined
 
           ctx.effect(function () {
             var style = document.createElement('style')
@@ -1605,6 +2175,41 @@
             return callHost(connection, 'scan', {}, signal)
           }
 
+          function getSettings(signal) {
+            return callHost(connection, 'getSettings', {}, signal)
+          }
+
+          function setScanRoot(root) {
+            return callHost(connection, 'setRoot', { root: root })
+          }
+
+          /**
+           * Open the composed directory picker. Native pickers return one
+           * absolute path; compositions without a native picker reject with
+           * an Error whose unavailable flag lets the dialog hide the button.
+           * @param {AbortSignal | undefined} signal - caller lifetime.
+           * @returns {Promise<string | null>} picked path or null on cancel.
+           */
+          function chooseDirectory(signal) {
+            if (!directoryPicker || typeof directoryPicker.pick !== 'function') {
+              var unavailable = new Error('directory picker is unavailable')
+              unavailable.unavailable = true
+              return Promise.reject(unavailable)
+            }
+            return Promise.resolve(directoryPicker.pick(signal)).then(function (result) {
+              if (!result || result.ok !== true) {
+                var failure = result && result.error
+                if (failure && failure.code === 'directory-picker/unavailable') {
+                  var error = new Error(failure.message || 'directory picker is unavailable')
+                  error.unavailable = true
+                  throw error
+                }
+                throw remoteFailure(result, 'directory picker failed')
+              }
+              return result.value
+            })
+          }
+
           function goBack() {
             layout.selectPanel(null)
           }
@@ -1617,6 +2222,9 @@
               inject: function () {
                 return {
                   scan: scan,
+                  getSettings: getSettings,
+                  setScanRoot: setScanRoot,
+                  chooseDirectory: chooseDirectory,
                   goBack: goBack,
                 }
               },
