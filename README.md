@@ -4,6 +4,8 @@
 版权所有 (C) 2026 刘俊彦（字镇朴）  
 许可：AGPL-3.0-or-later（全文见 `LICENSE`）
 
+名称说明：`dsh-git-board` 是早先定下的名称；`sendit`/`git` 的对应是事后才发现的，本仓库不改名。
+
 仓库：<https://gitee.com/ljyzp/dsh-git-board> · <https://github.com/aiyinduiwoxiao/dsh-git-board>
 
 在 DSH 左侧栏点击「Git看板」，打开一个独立页面。页面递归查看 `/home/aaa/coding` 下的所有 Git 仓库，每个仓库一张卡片；页面只读。也可以从「会话看板」某个工作区标题行里的数字链接进入，并带着该工作区的筛选打开。
