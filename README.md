@@ -4,7 +4,7 @@
 版权所有 (C) 2026 刘俊彦（字镇朴）  
 许可：AGPL-3.0-or-later（全文见 `LICENSE`）
 
-名称说明：`dsh-git-board` 是早先定下的名称；`sendit`/`git` 的对应是事后才发现的，本仓库不改名。
+名称说明：`dsh-git-board` 是早先定下的名称；`sendit`/`git` 的对应是事后才发现的。
 
 仓库：<https://gitee.com/ljyzp/dsh-git-board> · <https://github.com/aiyinduiwoxiao/dsh-git-board>
 
